@@ -1,0 +1,25 @@
+# Lingkungan virtual Python
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Rahasia dan konfigurasi lokal
+.env
+
+# Berkas unggahan sementara pengguna
+uploads/*
+!uploads/.gitkeep
+
+# Dataset atau bobot model lokal jika ditambahkan di masa depan
+datasets/
+models/*.pt
+models/*.onnx
+
+# Konfigurasi editor dan sistem operasi
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
