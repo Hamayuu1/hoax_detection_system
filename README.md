@@ -4,6 +4,8 @@ Aplikasi web berbasis Python dan Flask untuk memverifikasi kebenaran berita atau
 
 Sistem ini dirancang untuk membantu pengguna memeriksa fakta secara otomatis dengan membandingkan klaim informasi terhadap pemberitaan dari portal media kredibel dan basis data pemeriksa fakta di Indonesia.
 
+---
+
 ## Cara kerja system
 
 Setiap informasi yang dimasukkan pengguna diproses melalui tiga tahapan utama:
@@ -34,6 +36,7 @@ Setiap informasi yang dimasukkan pengguna diproses melalui tiga tahapan utama:
 - **Pencarian Referensi Berita**: Tavily Python SDK (`tavily-python`)
 - **Validasi Struktur Data**: Pydantic
 
+---
 
 ## Cara Menjalankan
 
