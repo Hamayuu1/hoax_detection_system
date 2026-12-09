@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sistem Deteksi Berita Hoax</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <main class="container">
+        <header class="header">
+            <h1>Sistem Deteksi Berita Hoax</h1>
+            <p>Verifikasi klaim berbasis teks dan gambar terhadap sumber media kredibel.</p>
+        </header>
+
+        <section class="card">
+            <form id="verify-form" enctype="multipart/form-data">
+                <div class="form-group">
+                    <label for="text-input">Teks Berita atau Keterangan</label>
+                    <textarea
+                        id="text-input"
+                        name="text"
+                        rows="4"
+                        placeholder="Tempelkan narasi berita, kutipan pesan berantai, atau keterangan gambar di sini..."
+                    ></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="image-input">Unggah Gambar atau Tangkapan Layar (Opsional)</label>
+                    <input
+                        type="file"
+                        id="image-input"
+                        name="image"
+                        accept=".png,.jpg,.jpeg,.webp"
+                    >
+                    <div id="preview-wrapper" class="preview-wrapper hidden">
+                        <img id="image-preview" src="" alt="Pratinjau gambar">
+                        <button type="button" id="clear-image" class="btn-secondary">Hapus Gambar</button>
+                    </div>
+                </div>
+
+                <button type="submit" id="submit-btn" class="btn-primary">Periksa Kebenaran Berita</button>
+            </form>
+        </section>
+
+        <div id="loading" class="status-box hidden">
+            Sedang mengekstrak klaim dan mencocokkan bukti dari media terpercaya...
+        </div>
+
+        <div id="error-box" class="error-box hidden"></div>
+
+        <section id="result-section" class="card result-card hidden">
+            <div class="result-header">
+                <span id="status-badge" class="badge">STATUS</span>
+                <span id="confidence-text" class="confidence">Keyakinan: 0%</span>
+            </div>
+
+            <div class="result-block">
+                <h3>Klaim Utama yang Diperiksa</h3>
+                <p id="normalized-claim"></p>
+            </div>
+
+            <div id="ocr-block" class="result-block hidden">
+                <h3>Teks Terbaca dari Gambar</h3>
+                <p id="extracted-text" class="mono-box"></p>
+            </div>
+
+            <div id="visual-block" class="result-block hidden">
+                <h3>Konteks Visual Gambar</h3>
+                <p id="visual-context"></p>
+            </div>
+
+            <div class="result-block">
+                <h3>Hasil Analisis Verifikasi</h3>
+                <p id="reasoning-text"></p>
+            </div>
+
+            <div class="result-block">
+                <h3>Referensi Media Terpercaya</h3>
+                <ul id="sources-list" class="sources-list"></ul>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        const form = document.getElementById("verify-form");
+        const imageInput = document.getElementById("image-input");
+        const previewWrapper = document.getElementById("preview-wrapper");
+        const imagePreview = document.getElementById("image-preview");
+        const clearImageBtn = document.getElementById("clear-image");
+        const submitBtn = document.getElementById("submit-btn");
+        const loadingBox = document.getElementById("loading");
+        const errorBox = document.getElementById("error-box");
+        const resultSection = document.getElementById("result-section");
+
+        imageInput.addEventListener("change", () => {
+            const file = imageInput.files[0];
+            if (file) {
+                imagePreview.src = URL.createObjectURL(file);
+                previewWrapper.classList.remove("hidden");
+            } else {
+                previewWrapper.classList.add("hidden");
+            }
+        });
+
+        clearImageBtn.addEventListener("click", () => {
+            imageInput.value = "";
+            imagePreview.src = "";
+            previewWrapper.classList.add("hidden");
+        });
+
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            errorBox.classList.add("hidden");
+            resultSection.classList.add("hidden");
+            loadingBox.classList.remove("hidden");
+            submitBtn.disabled = true;
+
+            const formData = new FormData(form);
+
+            try {
+                const response = await fetch("/analyze", {
+                    method: "POST",
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(data.error || "Gagal memproses permintaan.");
+                }
+
+                renderResult(data);
+            } catch (err) {
+                errorBox.textContent = err.message;
+                errorBox.classList.remove("hidden");
+            } finally {
+                loadingBox.classList.add("hidden");
+                submitBtn.disabled = false;
+            }
+        });
+
+        function renderResult(data) {
+            const { extracted_claim, evidence, verification } = data;
+
+            const badge = document.getElementById("status-badge");
+            badge.textContent = verification.status.replace("_", " ");
+            badge.className = "badge status-" + verification.status.toLowerCase();
+
+            const confidencePercent = Math.round((verification.confidence_score || 0) * 100);
+            document.getElementById("confidence-text").textContent = `Keyakinan: ${confidencePercent}%`;
+            document.getElementById("normalized-claim").textContent = extracted_claim.normalized_claim || "-";
+            document.getElementById("reasoning-text").textContent = verification.reasoning || "-";
+
+            const ocrBlock = document.getElementById("ocr-block");
+            if (extracted_claim.extracted_text && extracted_claim.extracted_text.trim() !== "") {
+                document.getElementById("extracted-text").textContent = extracted_claim.extracted_text;
+                ocrBlock.classList.remove("hidden");
+            } else {
+                ocrBlock.classList.add("hidden");
+            }
+
+            const visualBlock = document.getElementById("visual-block");
+            if (extracted_claim.visual_context && extracted_claim.visual_context.trim() !== "") {
+                document.getElementById("visual-context").textContent = extracted_claim.visual_context;
+                visualBlock.classList.remove("hidden");
+            } else {
+                visualBlock.classList.add("hidden");
+            }
+
+            const sourcesList = document.getElementById("sources-list");
+            sourcesList.innerHTML = "";
+
+            const evidenceMap = new Map();
+            (evidence || []).forEach(item => evidenceMap.set(item.url, item.title));
+
+            const urls = (verification.matched_sources && verification.matched_sources.length > 0)
+                ? verification.matched_sources
+                : (evidence || []).map(item => item.url);
+
+            if (urls.length === 0) {
+                const li = document.createElement("li");
+                li.textContent = "Tidak ditemukan artikel relevan pada daftar media terpercaya.";
+                sourcesList.appendChild(li);
+            } else {
+                urls.forEach(url => {
+                    const li = document.createElement("li");
+                    const link = document.createElement("a");
+                    link.href = url;
+                    link.target = "_blank";
+                    link.rel = "noopener noreferrer";
+                    link.textContent = evidenceMap.get(url) || url;
+                    li.appendChild(link);
+                    sourcesList.appendChild(li);
+                });
+            }
+
+            resultSection.classList.remove("hidden");
+        }
+    </script>
+</body>
+</html>
